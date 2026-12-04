@@ -123,12 +123,25 @@ function MOI.get(model::Optimizer, ::MOI.NLPBlock)
     return MOI.NLPBlockData(model.evaluator)
 end
 
-function MOI.set(model::Optimizer, ::MOI.NLPBlock, nlp_data::MOI.NLPBlockData)
+function MOI.set(
+    model::Optimizer,
+    attr::MOI.NLPBlock,
+    nlp_data::MOI.NLPBlockData,
+)
     P = MOI.Parameter{Float64}
     if model.number_of_nonlinear_constraints > 0 ||
        model.has_nonlinear_objective ||
        MOI.get(model.model, MOI.NumberOfConstraints{MOI.VariableIndex,P}()) > 0
         error("Cannot mix the new and legacy nonlinear APIs")
+    end
+    if model.nlp_data.has_objective && !nlp_data.has_objective
+        throw(
+            MOI.SetAttributeNotAllowed(
+                attr,
+                "Cannot replace a legacy NLP block that has an objective " *
+                "with one that has no objective. Rebuild the model instead.",
+            ),
+        )
     end
     model.nlp_data = nlp_data
     model.uses_nlp_block = !(nlp_data.evaluator isa _EmptyNLPEvaluator)
