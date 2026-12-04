@@ -867,6 +867,15 @@ function test_NLPBlock_objective_only_with_quadratic_constraint()
                 atol = 1e-6,
             )
         end
+        attr = MOI.NLPBlock()
+        constraints_only = MOI.NLPBlockData([], data.evaluator, false)
+        @test_throws MOI.SetAttributeNotAllowed{typeof(attr)} MOI.set(
+            model,
+            attr,
+            constraints_only,
+        )
+        @test MOI.get(model, attr) === data
+        MOI.set(model, attr, data)
     end
     return
 end
