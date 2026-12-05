@@ -67,6 +67,36 @@ function test_MOI_Test()
     return
 end
 
+function test_delete_variable_bound()
+    for set in (
+        MOI.LessThan(-1.0),
+        MOI.GreaterThan(1.0),
+        MOI.EqualTo(1.0),
+        MOI.Interval(1.0, 2.0),
+    )
+        model = Ipopt.Optimizer()
+        MOI.set(model, MOI.Silent(), true)
+        x, ci = MOI.add_constrained_variable(model, set)
+        f = MOI.ScalarQuadraticFunction(
+            [MOI.ScalarQuadraticTerm(2.0, x, x)],
+            MOI.ScalarAffineTerm{Float64}[],
+            0.0,
+        )
+        MOI.set(model, MOI.ObjectiveFunction{typeof(f)}(), f)
+        MOI.set(model, MOI.ObjectiveSense(), MOI.MIN_SENSE)
+        MOI.optimize!(model)
+        @test MOI.get(model, MOI.TerminationStatus()) == MOI.LOCALLY_SOLVED
+        @test abs(MOI.get(model, MOI.VariablePrimal(), x)) ≈ 1.0 atol = 1e-6
+        MOI.delete(model, ci)
+        @test !MOI.is_valid(model, ci)
+        @test MOI.is_valid(model, x)
+        MOI.optimize!(model)
+        @test MOI.get(model, MOI.TerminationStatus()) == MOI.LOCALLY_SOLVED
+        @test MOI.get(model, MOI.VariablePrimal(), x) ≈ 0.0 atol = 1e-6
+    end
+    return
+end
+
 function test_Name()
     model = Ipopt.Optimizer()
     @test MOI.supports(model, MOI.Name())

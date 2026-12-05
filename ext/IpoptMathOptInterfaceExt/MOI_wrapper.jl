@@ -315,6 +315,15 @@ function MOI.set(
     return
 end
 
+function MOI.delete(
+    model::Optimizer,
+    ci::MOI.ConstraintIndex{MOI.VariableIndex,<:_SETS},
+)
+    MOI.delete(model.model, ci)
+    model.inner = nothing
+    return
+end
+
 function MOI.supports(
     model::Optimizer,
     attr::MOI.ConstraintDualStart,
