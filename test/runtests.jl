@@ -12,3 +12,5 @@ end
 @testset "MathOptInterface" begin
     include("MOI_wrapper.jl")
 end
+
+include("custom_backend.jl")
