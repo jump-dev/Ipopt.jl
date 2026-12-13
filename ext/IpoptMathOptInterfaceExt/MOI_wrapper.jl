@@ -82,12 +82,10 @@ _is_linear(::Type{<:MOI.ScalarAffineFunction}) = true
 _is_quad(F::Type) = _is_linear(F)
 _is_quad(::Type{<:MOI.ScalarQuadraticFunction}) = true
 
-_is_linear(F::Type, ::Type) = _is_linear(F)
-_is_linear(::Type, ::Type{<:MOI.VectorNonlinearOracle}) = false
+_is_linear(F::Type, S::Type) = S <: _SETS && _is_linear(F)
 
-_is_nonlinear(::Type, ::Type) = false
-_is_nonlinear(::Type{<:MOI.ScalarNonlinearFunction}, ::Type) = true
-_is_nonlinear(::Type, ::Type{<:MOI.VectorNonlinearOracle}) = true
+# Only variable bounds and QP rows can coexist with a legacy NLP block.
+_is_nonlinear(F::Type, S::Type) = !(_is_quad(F) && S <: _SETS)
 
 MOI.get(::Optimizer, ::MOI.SolverVersion) = string(Ipopt.GetIpoptVersion())
 
@@ -511,7 +509,7 @@ function MOI.get(model::Optimizer, attr::MOI.ObjectiveFunction)
     return MOI.get(model.model, attr)
 end
 function MOI.set(model::Optimizer, attr::MOI.ObjectiveFunction, f)
-    is_nonlinear = f isa MOI.ScalarNonlinearFunction
+    is_nonlinear = !_is_quad(typeof(f))
     if model.uses_nlp_block && is_nonlinear
         error("Cannot mix the new and legacy nonlinear APIs")
     end
@@ -903,10 +901,6 @@ end
 
 ### MOI.ConstraintPrimal
 
-function row(model::Optimizer, ci::MOI.ConstraintIndex)
-    return MOI.Utilities.rows(model.model, ci)
-end
-
 function MOI.get(
     model::Optimizer,
     attr::MOI.ConstraintPrimal,
@@ -921,27 +915,25 @@ end
 function MOI.get(
     model::Optimizer,
     attr::MOI.ConstraintPrimal,
-    ci::MOI.ConstraintIndex{F,<:_SETS},
-) where {
-    F<:Union{
-        MOI.ScalarAffineFunction{Float64},
-        MOI.ScalarQuadraticFunction{Float64},
-        MOI.ScalarNonlinearFunction,
-    },
-}
+    ci::MOI.ConstraintIndex,
+)
     MOI.check_result_index_bounds(model, attr)
     MOI.throw_if_not_valid(model, ci)
-    return model.inner.g[row(model, ci)]
+    return model.inner.g[MOI.Utilities.rows(model.model, ci)]
 end
 
 function MOI.get(
     model::Optimizer,
     attr::MOI.ConstraintPrimal,
-    ci::MOI.ConstraintIndex{MOI.VariableIndex,<:_SETS},
+    ci::MOI.ConstraintIndex{MOI.VariableIndex},
 )
     MOI.check_result_index_bounds(model, attr)
     MOI.throw_if_not_valid(model, ci)
-    return model.inner.x[ci.value]
+    return MOI.get(
+        model,
+        MOI.VariablePrimal(attr.result_index),
+        MOI.VariableIndex(ci.value),
+    )
 end
 
 ### MOI.ConstraintDual
@@ -953,7 +945,7 @@ end
 
 function MOI.get(
     model::Optimizer,
-    attr::MOI.LagrangeMultiplier,
+    attr::Union{MOI.ConstraintDual,MOI.LagrangeMultiplier},
     ci::MOI.ConstraintIndex,
 )
     MOI.check_result_index_bounds(model, attr)
@@ -1001,22 +993,6 @@ function MOI.get(
         dual[col] += value * λ[row]
     end
     return dual
-end
-
-function MOI.get(
-    model::Optimizer,
-    attr::MOI.ConstraintDual,
-    ci::MOI.ConstraintIndex{F,<:_SETS},
-) where {
-    F<:Union{
-        MOI.ScalarAffineFunction{Float64},
-        MOI.ScalarQuadraticFunction{Float64},
-        MOI.ScalarNonlinearFunction,
-    },
-}
-    MOI.check_result_index_bounds(model, attr)
-    MOI.throw_if_not_valid(model, ci)
-    return -model.inner.mult_g[row(model, ci)]
 end
 
 function MOI.get(
